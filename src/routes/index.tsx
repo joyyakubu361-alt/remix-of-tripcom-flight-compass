@@ -1,4 +1,4 @@
-import { useState, Fragment, type FormEvent } from "react";
+import { useState, useEffect, useRef, Fragment, type FormEvent } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -8,6 +8,7 @@ import {
   CircleDollarSign,
   Luggage,
   Leaf,
+  LoaderCircle,
   Plane,
   Search,
   ShieldCheck,
@@ -43,19 +44,30 @@ function FlightTrackerPage() {
   const [trackingNumber, setTrackingNumber] = useState("");
   const [ticket, setTicket] = useState<FlightTicket | null>(null);
   const [error, setError] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const lookupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (lookupTimer.current !== null) clearTimeout(lookupTimer.current);
+  }, []);
 
   function submitTrackingNumber(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isLoading) return;
     setError("");
+    setIsLoading(true);
 
     const result = lookupDemoFlight(trackingNumber);
-    if (!result) {
-      setTicket(null);
-      setError("We couldn't find that tracking number. Please check it and try again.");
-      return;
-    }
-
-    setTicket(result);
+    lookupTimer.current = setTimeout(() => {
+      lookupTimer.current = null;
+      setIsLoading(false);
+      if (!result) {
+        setTicket(null);
+        setError("We couldn't find that tracking number. Please check it and try again.");
+        return;
+      }
+      setTicket(result);
+    }, 800);
   }
 
   function returnToSearch() {
@@ -103,7 +115,7 @@ function FlightTrackerPage() {
               <span className="secure-note"><ShieldCheck aria-hidden="true" size={16} /> Secure lookup</span>
             </div>
 
-            <form className="lookup-form" onSubmit={submitTrackingNumber} noValidate>
+            <form className="lookup-form" onSubmit={submitTrackingNumber} aria-busy={isLoading} noValidate>
               <label className="tracking-field" htmlFor="tracking-number">
                 <span>Tracking number</span>
                 <span className="tracking-input-wrap">
@@ -114,6 +126,7 @@ function FlightTrackerPage() {
                     autoComplete="off"
                     spellCheck={false}
                     value={trackingNumber}
+                    disabled={isLoading}
                     onChange={(event) => {
                       setTrackingNumber(event.target.value);
                       if (error) setError("");
@@ -125,10 +138,11 @@ function FlightTrackerPage() {
                   />
                 </span>
               </label>
-              <Button className="lookup-button" type="submit" size="lg">
-                Find my flight <ArrowRight aria-hidden="true" size={17} />
+              <Button className="lookup-button" type="submit" size="lg" disabled={isLoading}>
+                {isLoading ? <>Loading… <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden="true" size={17} /></> : <>Find my flight <ArrowRight aria-hidden="true" size={17} /></>}
               </Button>
             </form>
+            {isLoading ? <p className="lookup-description" role="status">Opening your itinerary…</p> : null}
             {error ? (
               <p className="tracking-error" id="tracking-error" role="alert">
                 {error}
